@@ -1,0 +1,83 @@
+import express, { Request, Response, NextFunction } from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+import connectDB from "./config/db";
+
+import authRoutes from "./routes/auth.routes";
+import serviceRoutes from "./routes/service.routes";
+import appointmentRoutes from "./routes/appointment.routes";
+import userRoutes from "./routes/user.routes";
+import paymentRoutes, { handleStripeWebhook } from "./routes/payment.routes";
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// CORS configuration
+const allowedOrigins = ["http://localhost:3000", process.env.CLIENT_URL].filter(
+  Boolean,
+) as string[];
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like Stripe webhooks, curl, Postman)
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error(`CORS policy blocked origin: ${origin}`));
+      }
+    },
+    credentials: true,
+  }),
+);
+
+// Stripe Webhook MUST be mounted BEFORE express.json() so it receives the raw body
+app.post(
+  "/api/payments/webhook",
+  express.raw({ type: "application/json" }),
+  handleStripeWebhook,
+);
+
+// Standard body parsers for all other routes
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Health check route
+app.get("/", (_req: Request, res: Response) => {
+  res.status(200).json({
+    status: "ok",
+    message: "SalonBook API is running",
+  });
+});
+
+// API Routes
+app.use("/api/auth", authRoutes);
+app.use("/api/services", serviceRoutes);
+app.use("/api/appointments", appointmentRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/payments", paymentRoutes);
+
+// 404 Handler
+app.use((_req: Request, res: Response) => {
+  res.status(404).json({ message: "API route not found." });
+});
+
+// Global Error Handler
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  console.error("Unhandled server error:", err.message);
+  res.status(500).json({
+    message: err.message || "Internal server error.",
+  });
+});
+
+// Start server after connecting to MongoDB
+const startServer = async (): Promise<void> => {
+  await connectDB();
+  app.listen(PORT, () => {
+    console.log(`SalonBook server listening on http://localhost:${PORT}`);
+  });
+};
+
+startServer();
