@@ -15,6 +15,8 @@ export const auth = betterAuth({
     "http://localhost:3000",
     "http://localhost:3001",
     process.env.CLIENT_URL || "https://salonbook-client-mauve.vercel.app",
+    "https://salonbook-client-mauve.vercel.app",
+    "https://salonbook-client-*.vercel.app",
   ].filter(Boolean) as string[],
   socialProviders: {
     google: {

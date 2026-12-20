@@ -21,13 +21,19 @@ const allowedOrigins = [
   "http://localhost:3000",
   "http://localhost:3001",
   process.env.CLIENT_URL,
+  "https://salonbook-client-mauve.vercel.app",
 ].filter(Boolean) as string[];
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (like Stripe webhooks, curl, Postman)
-      if (!origin || allowedOrigins.includes(origin)) {
+      // Allow requests with no origin (Stripe webhooks, curl, Postman)
+      // plus main domain and Vercel preview deployments for salonbook-client
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        /^https:\/\/salonbook-client-.*\.vercel\.app$/.test(origin)
+      ) {
         callback(null, true);
       } else {
         callback(new Error(`CORS policy blocked origin: ${origin}`));
