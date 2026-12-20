@@ -24,7 +24,7 @@ Backend REST API for **SalonBook** — a role-based salon appointment booking pl
 ## Installation
 
 ```bash
-git clone <your-server-repo-url>
+git clone github.com/Mahathir003/salonbook-server
 cd salonbook-server
 npm install
 ```
