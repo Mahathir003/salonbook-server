@@ -2,36 +2,40 @@ import { Router, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { User } from "../models/User";
 import { verifyToken, AuthRequest } from "../middleware/auth";
+import { getSessionFromHeaders } from "../lib/auth";
 
 const router = Router();
 
 /**
  * POST /api/auth/token
- * Exchanges an authenticated user's email (from Better Auth session on client)
- * for an Express-signed JWT. Creates the user record if it doesn't exist yet
- * (always with role "customer" — admins cannot be created publicly).
+ * Exchanges a verified Better Auth session (cookie header) for an Express-signed JWT.
+ * Creates the user record if it doesn't exist yet (always with role "customer" —
+ * admins cannot be created publicly, though pre-existing admin records keep their role).
  */
 router.post("/token", async (req: Request, res: Response): Promise<void> => {
   try {
-    const { email, name, image } = req.body as {
-      email?: string;
-      name?: string;
-      image?: string;
-    };
+    const session = await getSessionFromHeaders(req.headers);
 
-    if (!email || !name) {
-      res.status(400).json({ message: "Email and name are required." });
+    if (!session?.user?.email) {
+      res.status(401).json({
+        message: "Unauthorized: No active authentication session found.",
+      });
       return;
     }
 
-    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedEmail = session.user.email.toLowerCase().trim();
+    const sessionName = (
+      session.user.name || normalizedEmail.split("@")[0]
+    ).trim();
+    const sessionImage = session.user.image || "";
+
     let user = await User.findOne({ email: normalizedEmail });
 
     if (!user) {
       user = await User.create({
-        name: name.trim(),
+        name: sessionName,
         email: normalizedEmail,
-        image: image || "",
+        image: sessionImage,
         role: "customer",
         isBlocked: false,
       });

@@ -1,6 +1,6 @@
+import "dotenv/config";
 import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
-import dotenv from "dotenv";
 import connectDB from "./config/db";
 import { getAuthHandler } from "./lib/auth";
 
@@ -9,8 +9,7 @@ import serviceRoutes from "./routes/service.routes";
 import appointmentRoutes from "./routes/appointment.routes";
 import userRoutes from "./routes/user.routes";
 import paymentRoutes, { handleStripeWebhook } from "./routes/payment.routes";
-
-dotenv.config();
+import dashboardRoutes from "./routes/dashboard.routes";
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -43,9 +42,13 @@ app.use(
 );
 
 // Better Auth handler MUST be mounted BEFORE express.json()
+// Pass our custom JWT endpoints through to authRoutes below.
 app.all(
-  "/api/auth/*splat",
+  "/api/auth/*",
   async (req: Request, res: Response, next: NextFunction) => {
+    if (req.path === "/api/auth/token" || req.path === "/api/auth/me") {
+      return next();
+    }
     try {
       const handler = await getAuthHandler();
       return handler(req, res);
@@ -80,6 +83,7 @@ app.use("/api/services", serviceRoutes);
 app.use("/api/appointments", appointmentRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 
 // 404 Handler
 app.use((_req: Request, res: Response) => {
@@ -94,7 +98,7 @@ app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   });
 });
 
-// Start server after connecting to MongoDB
+// Start server after connecting to MongoDB (local / traditional hosting)
 const startServer = async (): Promise<void> => {
   await connectDB();
   app.listen(PORT, () => {
@@ -102,4 +106,8 @@ const startServer = async (): Promise<void> => {
   });
 };
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export default app;

@@ -184,6 +184,83 @@ export const handleStripeWebhook = async (
 };
 
 /**
+ * GET /api/payments/verify?session_id=...
+ * Customer only: Verifies a Stripe Checkout session and idempotently records payment.
+ */
+router.get(
+  "/verify",
+  verifyToken,
+  requireCustomer,
+  async (req: AuthRequest, res: Response): Promise<void> => {
+    try {
+      const sessionId =
+        typeof req.query.session_id === "string"
+          ? req.query.session_id.trim()
+          : "";
+
+      if (!sessionId) {
+        res.status(400).json({ message: "session_id query parameter is required." });
+        return;
+      }
+
+      const stripe = getStripe();
+      const session = await stripe.checkout.sessions.retrieve(sessionId);
+
+      const appointmentId = session.metadata?.appointmentId;
+      const customerId = session.metadata?.customerId;
+
+      if (!appointmentId || !customerId) {
+        res.status(400).json({ message: "Invalid checkout session metadata." });
+        return;
+      }
+
+      if (customerId !== req.user!._id.toString()) {
+        res.status(403).json({
+          message: "Forbidden: This payment session does not belong to you.",
+        });
+        return;
+      }
+
+      if (session.payment_status !== "paid") {
+        res.status(400).json({
+          message: "Payment has not been completed yet.",
+          paymentStatus: session.payment_status,
+        });
+        return;
+      }
+
+      let existingTx = await Transaction.findOne({
+        stripeSessionId: session.id,
+      });
+
+      if (!existingTx) {
+        existingTx = await Transaction.create({
+          appointmentId: new mongoose.Types.ObjectId(appointmentId),
+          customerId: new mongoose.Types.ObjectId(customerId),
+          amount: (session.amount_total || 0) / 100,
+          currency: (session.currency || "usd").toLowerCase(),
+          stripeSessionId: session.id,
+          status: "paid",
+        });
+      }
+
+      await Appointment.findByIdAndUpdate(appointmentId, {
+        paymentStatus: "paid",
+      });
+
+      res.status(200).json({
+        verified: true,
+        paymentStatus: "paid",
+        transaction: existingTx,
+      });
+    } catch (error) {
+      console.error("Stripe session verification error:", error);
+      res.status(500).json({ message: "Failed to verify payment session." });
+    }
+  },
+);
+
+/**
  * GET /api/payments/my-transactions
  * Customer only: View their own payment history.
  */
