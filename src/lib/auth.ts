@@ -49,8 +49,8 @@ export const getAuth = async () => {
     const baseURL =
       process.env.BETTER_AUTH_URL ||
       (isProduction
-        ? "https://salonbook-server-eta-blond.vercel.app"
-        : `http://localhost:${process.env.PORT || 5000}`);
+        ? "https://salonbook-client-mauve.vercel.app"
+        : process.env.CLIENT_URL || "http://localhost:3000");
     const useSecureCookies = baseURL.startsWith("https://");
 
     const googleClientId = process.env.GOOGLE_CLIENT_ID;
@@ -64,16 +64,20 @@ export const getAuth = async () => {
         enabled: true,
         minPasswordLength: 6,
       },
+      account: {
+        storeStateStrategy: "database",
+      },
       trustedOrigins: [
         "http://localhost:3000",
         "http://localhost:3001",
         process.env.CLIENT_URL,
         "https://salonbook-client-mauve.vercel.app",
         "https://salonbook-client-*.vercel.app",
+        "https://salonbook-server-eta-blond.vercel.app",
       ].filter(Boolean) as string[],
       advanced: {
         defaultCookieAttributes: {
-          sameSite: useSecureCookies ? "none" : "lax",
+          sameSite: "lax",
           secure: useSecureCookies,
         },
       },
