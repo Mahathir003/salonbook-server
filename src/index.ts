@@ -58,6 +58,16 @@ app.all(
   },
 );
 
+// Ensure MongoDB (Mongoose) is connected for serverless/Vercel requests before DB routes run
+app.use("/api", async (_req: Request, _res: Response, next: NextFunction) => {
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Stripe Webhook MUST be mounted BEFORE express.json() so it receives the raw body
 app.post(
   "/api/payments/webhook",

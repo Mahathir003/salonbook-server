@@ -7,9 +7,6 @@ let cachedHandler: any = null;
 let cachedFromNodeHeaders: ((headers: IncomingHttpHeaders) => Headers) | null =
   null;
 
-// Dynamic import helper that stays an ES import() even when TypeScript compiles to CommonJS
-const dynamicImport = new Function("modulePath", "return import(modulePath)");
-
 export const getAuth = async () => {
   if (cachedAuth) return cachedAuth;
 
@@ -25,10 +22,9 @@ export const getAuth = async () => {
 
   const db = cachedClient.db();
 
-  const { betterAuth } = await dynamicImport("better-auth");
-  const { mongodbAdapter } = await dynamicImport(
-    "better-auth/adapters/mongodb",
-  );
+  // Static package specifiers so bundlers/tracers (like Vercel @vercel/nft) include better-auth
+  const { betterAuth } = await import("better-auth");
+  const { mongodbAdapter } = await import("better-auth/adapters/mongodb");
 
   const isProduction = process.env.NODE_ENV === "production";
   const baseURL =
@@ -80,7 +76,7 @@ export const getAuthHandler = async () => {
   if (cachedHandler) return cachedHandler;
 
   const auth = await getAuth();
-  const { toNodeHandler } = await dynamicImport("better-auth/node");
+  const { toNodeHandler } = await import("better-auth/node");
   cachedHandler = toNodeHandler(auth);
   return cachedHandler;
 };
@@ -89,7 +85,7 @@ export const getSessionFromHeaders = async (headers: IncomingHttpHeaders) => {
   const auth = await getAuth();
 
   if (!cachedFromNodeHeaders) {
-    const nodeIntegration = await dynamicImport("better-auth/node");
+    const nodeIntegration = await import("better-auth/node");
     cachedFromNodeHeaders = nodeIntegration.fromNodeHeaders;
   }
 
