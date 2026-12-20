@@ -1,9 +1,8 @@
 import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import { toNodeHandler } from "better-auth/node";
 import connectDB from "./config/db";
-import { auth } from "./lib/auth";
+import { getAuthHandler } from "./lib/auth";
 
 import authRoutes from "./routes/auth.routes";
 import serviceRoutes from "./routes/service.routes";
@@ -44,7 +43,17 @@ app.use(
 );
 
 // Better Auth handler MUST be mounted BEFORE express.json()
-app.all("/api/auth/*splat", toNodeHandler(auth));
+app.all(
+  "/api/auth/*splat",
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const handler = await getAuthHandler();
+      return handler(req, res);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 // Stripe Webhook MUST be mounted BEFORE express.json() so it receives the raw body
 app.post(
