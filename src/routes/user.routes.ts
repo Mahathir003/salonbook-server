@@ -1,7 +1,13 @@
 import { Router, Response } from "express";
 import mongoose from "mongoose";
 import { User } from "../models/User";
-import { verifyToken, requireAdmin, AuthRequest } from "../middleware/auth";
+import {
+  verifyToken,
+  requireAdmin,
+  blockDemoUser,
+  isDemoEmail,
+  AuthRequest,
+} from "../middleware/auth";
 
 const router = Router();
 
@@ -13,6 +19,9 @@ const router = Router();
 router.patch(
   "/profile",
   verifyToken,
+  blockDemoUser(
+    "Profile editing is disabled on the shared Demo Customer account.",
+  ),
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const { name, image, phone } = req.body as {
@@ -129,6 +138,13 @@ router.patch(
 
       if (user.role === "admin") {
         res.status(400).json({ message: "Admin accounts cannot be blocked." });
+        return;
+      }
+
+      if (isDemoEmail(user.email)) {
+        res
+          .status(400)
+          .json({ message: "The shared demo customer account cannot be blocked." });
         return;
       }
 

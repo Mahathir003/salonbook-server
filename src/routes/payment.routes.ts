@@ -7,6 +7,7 @@ import {
   verifyToken,
   requireAdmin,
   requireCustomer,
+  blockDemoUser,
   AuthRequest,
 } from "../middleware/auth";
 
@@ -32,6 +33,9 @@ router.post(
   "/create-checkout-session",
   verifyToken,
   requireCustomer,
+  blockDemoUser(
+    "Payments are disabled in Demo Mode. Sign up with your own account to test Stripe Checkout.",
+  ),
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const { appointmentId } = req.body as { appointmentId?: string };
@@ -191,6 +195,7 @@ router.get(
   "/verify",
   verifyToken,
   requireCustomer,
+  blockDemoUser("Payment verification is disabled in Demo Mode."),
   async (req: AuthRequest, res: Response): Promise<void> => {
     try {
       const sessionId =

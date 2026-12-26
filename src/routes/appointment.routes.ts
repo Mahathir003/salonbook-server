@@ -53,6 +53,21 @@ router.post(
         return;
       }
 
+      // Limit active bookings on the shared demo customer account to prevent abuse
+      if (req.isDemo) {
+        const activeDemoCount = await Appointment.countDocuments({
+          customerId: req.user!._id,
+          status: { $in: ["pending", "confirmed"] },
+        });
+        if (activeDemoCount >= 5) {
+          res.status(429).json({
+            message:
+              "Demo mode allows up to 5 active bookings at a time. Cancel one or create your own account to book more.",
+          });
+          return;
+        }
+      }
+
       // Check for duplicate active appointment on same service, date, and time slot
       const existingAppointment = await Appointment.findOne({
         serviceId: service._id,

@@ -46,7 +46,11 @@ app.use(
 app.all(
   "/api/auth/*",
   async (req: Request, res: Response, next: NextFunction) => {
-    if (req.path === "/api/auth/token" || req.path === "/api/auth/me") {
+    if (
+      req.path === "/api/auth/token" ||
+      req.path === "/api/auth/me" ||
+      req.path === "/api/auth/demo"
+    ) {
       return next();
     }
     try {

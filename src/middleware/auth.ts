@@ -2,14 +2,24 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { User, IUser, UserRole } from "../models/User";
 
+export const getDemoCustomerEmail = (): string =>
+  (process.env.DEMO_CUSTOMER_EMAIL || "demo@salonbook.com")
+    .toLowerCase()
+    .trim();
+
+export const isDemoEmail = (email?: string): boolean =>
+  Boolean(email && email.toLowerCase().trim() === getDemoCustomerEmail());
+
 export interface AuthJwtPayload {
   userId: string;
   email: string;
   role: UserRole;
+  isDemo?: boolean;
 }
 
 export interface AuthRequest extends Request {
   user?: IUser;
+  isDemo?: boolean;
 }
 
 export const verifyToken = async (
@@ -52,6 +62,9 @@ export const verifyToken = async (
     }
 
     req.user = user;
+    req.isDemo =
+      user.role === "customer" &&
+      (Boolean(decoded.isDemo) || isDemoEmail(user.email));
     next();
   } catch (error) {
     res
@@ -59,6 +72,16 @@ export const verifyToken = async (
       .json({ message: "Unauthorized: Invalid or expired token." });
   }
 };
+
+export const blockDemoUser =
+  (message = "This action is disabled in Demo Mode.") =>
+  (req: AuthRequest, res: Response, next: NextFunction): void => {
+    if (req.isDemo) {
+      res.status(403).json({ message });
+      return;
+    }
+    next();
+  };
 
 export const requireAdmin = (
   req: AuthRequest,
