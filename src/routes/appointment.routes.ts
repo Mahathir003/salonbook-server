@@ -11,6 +11,29 @@ import {
 
 const router = Router();
 
+const ALLOWED_TIME_SLOTS = new Set([
+  "10:00 AM",
+  "11:00 AM",
+  "12:00 PM",
+  "01:30 PM",
+  "03:00 PM",
+  "04:30 PM",
+  "06:00 PM",
+  "07:00 PM",
+]);
+
+const isValidBookingDate = (dateStr: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const parsed = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return false;
+  if (parsed.toISOString().slice(0, 10) !== dateStr) return false;
+  // Allow 1-day tolerance around UTC so no timezone's "today" is falsely rejected
+  const minAllowedDate = new Date(Date.now() - 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  return dateStr >= minAllowedDate;
+};
+
 /**
  * POST /api/appointments
  * Customer only: Submit a new appointment request.
@@ -31,6 +54,24 @@ router.post(
       if (!serviceId || !appointmentDate || !timeSlot) {
         res.status(400).json({
           message: "Service ID, appointment date, and time slot are required.",
+        });
+        return;
+      }
+
+      const trimmedDate = appointmentDate.trim();
+      const trimmedSlot = timeSlot.trim();
+
+      if (!isValidBookingDate(trimmedDate)) {
+        res.status(400).json({
+          message:
+            "Please select a valid upcoming appointment date (YYYY-MM-DD).",
+        });
+        return;
+      }
+
+      if (!ALLOWED_TIME_SLOTS.has(trimmedSlot)) {
+        res.status(400).json({
+          message: "Please choose one of the available salon time slots.",
         });
         return;
       }
@@ -71,8 +112,8 @@ router.post(
       // Check for duplicate active appointment on same service, date, and time slot
       const existingAppointment = await Appointment.findOne({
         serviceId: service._id,
-        appointmentDate: appointmentDate.trim(),
-        timeSlot: timeSlot.trim(),
+        appointmentDate: trimmedDate,
+        timeSlot: trimmedSlot,
         status: { $in: ["pending", "confirmed"] },
       });
 
@@ -87,8 +128,8 @@ router.post(
       const appointment = await Appointment.create({
         serviceId: service._id,
         customerId: req.user!._id,
-        appointmentDate: appointmentDate.trim(),
-        timeSlot: timeSlot.trim(),
+        appointmentDate: trimmedDate,
+        timeSlot: trimmedSlot,
         message: message ? message.trim() : "",
         servicePrice: service.price,
         paymentStatus: "unpaid",
@@ -265,8 +306,13 @@ router.patch(
       appointment.status = status;
       await appointment.save();
 
+      const responseMessage =
+        status === "cancelled" && appointment.paymentStatus === "paid"
+          ? "Appointment cancelled. Note: this booking is already paid — issue any refund directly in Stripe."
+          : `Appointment ${status} successfully.`;
+
       res.status(200).json({
-        message: `Appointment ${status} successfully.`,
+        message: responseMessage,
         appointment,
       });
     } catch (error) {

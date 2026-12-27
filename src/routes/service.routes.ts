@@ -22,7 +22,10 @@ router.get("/", async (req: Request, res: Response): Promise<void> => {
     const filter: Record<string, unknown> = { status: "active" };
 
     if (search && search.trim()) {
-      filter.serviceName = { $regex: search.trim(), $options: "i" };
+      const escapedSearch = search
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.serviceName = { $regex: escapedSearch, $options: "i" };
     }
 
     if (category && category.trim() && category !== "all") {
@@ -148,12 +151,18 @@ router.post(
         return;
       }
 
-      if (price === undefined || Number(price) <= 0) {
+      const numericPrice = Number(price);
+      if (price === undefined || !Number.isFinite(numericPrice) || numericPrice <= 0) {
         res.status(400).json({ message: "Price must be a positive number." });
         return;
       }
 
-      if (duration === undefined || Number(duration) <= 0) {
+      const numericDuration = Number(duration);
+      if (
+        duration === undefined ||
+        !Number.isFinite(numericDuration) ||
+        numericDuration <= 0
+      ) {
         res.status(400).json({
           message: "Estimated duration must be a positive number (in minutes).",
         });
@@ -164,8 +173,8 @@ router.post(
         serviceName: serviceName.trim(),
         category: category.trim(),
         description: description.trim(),
-        price: Number(price),
-        duration: Number(duration),
+        price: numericPrice,
+        duration: numericDuration,
         image: image.trim(),
         status: status === "inactive" ? "inactive" : "active",
       });
@@ -218,32 +227,56 @@ router.patch(
 
       const updateData: Record<string, unknown> = {};
 
-      if (serviceName !== undefined)
+      if (serviceName !== undefined) {
+        if (!serviceName.trim()) {
+          res.status(400).json({ message: "Service name cannot be empty." });
+          return;
+        }
         updateData.serviceName = serviceName.trim();
-      if (category !== undefined) updateData.category = category.trim();
-      if (description !== undefined)
+      }
+      if (category !== undefined) {
+        if (!category.trim()) {
+          res.status(400).json({ message: "Category cannot be empty." });
+          return;
+        }
+        updateData.category = category.trim();
+      }
+      if (description !== undefined) {
+        if (!description.trim()) {
+          res.status(400).json({ message: "Description cannot be empty." });
+          return;
+        }
         updateData.description = description.trim();
-      if (image !== undefined) updateData.image = image.trim();
+      }
+      if (image !== undefined) {
+        if (!image.trim()) {
+          res.status(400).json({ message: "Image URL cannot be empty." });
+          return;
+        }
+        updateData.image = image.trim();
+      }
       if (status === "active" || status === "inactive")
         updateData.status = status;
 
       if (price !== undefined) {
-        if (Number(price) <= 0) {
+        const numericPrice = Number(price);
+        if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
           res.status(400).json({ message: "Price must be a positive number." });
           return;
         }
-        updateData.price = Number(price);
+        updateData.price = numericPrice;
       }
 
       if (duration !== undefined) {
-        if (Number(duration) <= 0) {
+        const numericDuration = Number(duration);
+        if (!Number.isFinite(numericDuration) || numericDuration <= 0) {
           res.status(400).json({
             message:
               "Estimated duration must be a positive number (in minutes).",
           });
           return;
         }
-        updateData.duration = Number(duration);
+        updateData.duration = numericDuration;
       }
 
       const service = await Service.findByIdAndUpdate(id, updateData, {

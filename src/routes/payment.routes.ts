@@ -158,21 +158,21 @@ export const handleStripeWebhook = async (
       const customerId = session.metadata?.customerId;
 
       if (appointmentId && customerId && session.payment_status === "paid") {
-        // Avoid duplicate transaction records on retried webhooks
-        const existingTx = await Transaction.findOne({
-          stripeSessionId: session.id,
-        });
-
-        if (!existingTx) {
-          await Transaction.create({
-            appointmentId: new mongoose.Types.ObjectId(appointmentId),
-            customerId: new mongoose.Types.ObjectId(customerId),
-            amount: (session.amount_total || 0) / 100,
-            currency: (session.currency || "usd").toLowerCase(),
-            stripeSessionId: session.id,
-            status: "paid",
-          });
-        }
+        // Atomically upsert transaction record so retried/concurrent webhooks never duplicate
+        await Transaction.findOneAndUpdate(
+          { stripeSessionId: session.id },
+          {
+            $setOnInsert: {
+              appointmentId: new mongoose.Types.ObjectId(appointmentId),
+              customerId: new mongoose.Types.ObjectId(customerId),
+              amount: (session.amount_total || 0) / 100,
+              currency: (session.currency || "usd").toLowerCase(),
+              stripeSessionId: session.id,
+              status: "paid",
+            },
+          },
+          { upsert: true, new: true },
+        );
 
         await Appointment.findByIdAndUpdate(appointmentId, {
           paymentStatus: "paid",
@@ -234,20 +234,20 @@ router.get(
         return;
       }
 
-      let existingTx = await Transaction.findOne({
-        stripeSessionId: session.id,
-      });
-
-      if (!existingTx) {
-        existingTx = await Transaction.create({
-          appointmentId: new mongoose.Types.ObjectId(appointmentId),
-          customerId: new mongoose.Types.ObjectId(customerId),
-          amount: (session.amount_total || 0) / 100,
-          currency: (session.currency || "usd").toLowerCase(),
-          stripeSessionId: session.id,
-          status: "paid",
-        });
-      }
+      const existingTx = await Transaction.findOneAndUpdate(
+        { stripeSessionId: session.id },
+        {
+          $setOnInsert: {
+            appointmentId: new mongoose.Types.ObjectId(appointmentId),
+            customerId: new mongoose.Types.ObjectId(customerId),
+            amount: (session.amount_total || 0) / 100,
+            currency: (session.currency || "usd").toLowerCase(),
+            stripeSessionId: session.id,
+            status: "paid",
+          },
+        },
+        { upsert: true, new: true },
+      );
 
       await Appointment.findByIdAndUpdate(appointmentId, {
         paymentStatus: "paid",
